@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  member
+  admin
+}
+
+enum IdeaStatus {
+  pending
+  approved
+  rejected
+  archived
+}
+
+enum Category {
+  Project
+  Event
+  Improvement
+  Other
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  username      String   @unique
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  fullName      String?  @map("full_name")
+  bio           String?  @db.Text
+  avatarUrl     String?  @map("avatar_url")
+  role          Role     @default(member)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ideas         Idea[]   @relation("IdeaAuthor")
+  reviewedIdeas Idea[]   @relation("IdeaReviewer")
+  votes         Vote[]
+  comments      Comment[]
+
+  @@map("users")
+}
+
+model Idea {
+  id              Int        @id @default(autoincrement())
+  userId          Int        @map("user_id")
+  title           String
+  description     String     @db.Text
+  category        Category
+  status          IdeaStatus @default(pending)
+  isFeatured      Boolean    @default(false) @map("is_featured")
+  rejectionReason String?    @map("rejection_reason") @db.Text
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  publishedAt     DateTime?  @map("published_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+  reviewedBy      Int?       @map("reviewed_by")
+  reviewedAt      DateTime?  @map("reviewed_at") @db.Timestamptz(6)
+
+  author          User       @relation("IdeaAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  reviewer        User?      @relation("IdeaReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+  votes           Vote[]
+  comments        Comment[]
+
+  @@index([status, isFeatured, publishedAt])
+  @@index([userId])
+  @@map("ideas")
+}
+
+model Vote {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  ideaId    Int      @map("idea_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  idea      Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, ideaId])
+  @@index([ideaId])
+  @@map("votes")
+}
+
+model Comment {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  ideaId    Int      @map("idea_id")
+  content   String   @db.Text
+  isHidden  Boolean  @default(false) @map("is_hidden")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  idea      Idea     @relation(fields: [ideaId], references: [id], onDelete: Cascade)
+
+  @@index([ideaId])
+  @@map("comments")
+}
