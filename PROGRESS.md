@@ -201,7 +201,50 @@ Track phase-by-phase progress against `PROMPT.md`.
   rejecting votes/comments, and hidden comment disappearing from/reappearing in
   the public list.
 
-### Next phase
+## Phase 7 — Automated tests and final documentation (complete)
 
-Phase 7 — Automated tests (Vitest/Jest + supertest against the test database),
-README verification cleanup, and final delivery.
+- Added `vitest` and `supertest` dev dependencies plus `npm test` and
+  `npm run test:watch` scripts.
+- Added `vitest.config.js` and `test/globalSetup.js`:
+  - Refuses to run unless `DATABASE_URL_TEST` is set, differs from
+    `DATABASE_URL`, and uses a database name ending in `_test`.
+  - Connects to PostgreSQL's maintenance `postgres` database and creates the
+    test database if missing.
+  - Resets and migrates only the test database before every run via
+    `prisma migrate reset --force --skip-seed --skip-generate` with
+    `DATABASE_URL` pointed at `DATABASE_URL_TEST`.
+  - Runs workers with `NODE_ENV=test` and `DATABASE_URL=DATABASE_URL_TEST`;
+    the test file asserts this before importing application modules.
+- Added `test/acceptance.test.js` with 8 integration tests using Supertest
+  against the real Express app/session store/Prisma/PostgreSQL test DB and
+  per-test database cleanup:
+  - Full section 17 acceptance flow: signup/login and member features,
+    pending idea in My Ideas and hidden from visitor search/feed/details,
+    approval into the public feed, rejection with author-readable reason,
+    pin to top, duplicate vote leaving one row, comment on published idea,
+    member `403` on admin actions, and archive removal from the feed.
+  - BR12 rejection reason required (missing/blank `422` with `reason` detail).
+  - BR14 editing an approved idea returns it to `pending`, clears
+    featured/publication/review metadata, and preserves votes/comments.
+  - BR15 archived ideas reject votes/comments with `409 IDEA_NOT_APPROVED` for
+    author/admin and `404 IDEA_NOT_FOUND` for other members.
+  - BR10 only approved ideas can be pinned (`409 IDEA_NOT_APPROVED` for
+    pending/rejected/archived ideas).
+  - BR01 unique email and username (`409 EMAIL_IN_USE` / `USERNAME_TAKEN`
+    after case normalization).
+  - Unauthenticated vote/unvote returns `401 UNAUTHENTICATED`.
+  - Five concurrent duplicate vote requests all return `200` and leave exactly
+    one vote row in PostgreSQL.
+- Verified `npm test` passes (8/8 tests) and confirmed the development
+  `ideahub` database remained unchanged at its seeded state (`3` ideas,
+  `3` users) while tests reset only `ideahub_test`.
+- Finalized `README.md` for a fresh clone: prerequisites, copy `.env.example`,
+  Docker Compose, migrate, seed, run, manual checks, environment variables,
+  seeded accounts with password sources, `npm test` behavior and test DB
+  safety, endpoint list with request/response examples, status transitions,
+  and the CSRF rationale.
+
+### Final status
+
+All seven phases are complete. The backend JSON REST API, automated test suite,
+and documentation are delivered.

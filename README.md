@@ -12,11 +12,16 @@ Stack: Node.js, Express, PostgreSQL, Prisma, Argon2.
 
 ## Setup
 
-1. Create your environment file and adjust the secrets:
+1. Create your environment file and set its secrets:
 
    ```powershell
    Copy-Item .env.example .env
    ```
+
+   Edit `.env` and set `SESSION_SECRET` (at least 32 characters) and
+   `ADMIN_PASSWORD` (used when seeding the admin account). `SEED_MEMBER_PASSWORD`
+   defaults to `Password123!` for `ahmed` and `sara`; you can change it before
+   seeding.
 
 2. Start PostgreSQL:
 
@@ -54,15 +59,18 @@ The API runs at `http://localhost:3000`.
 `SESSION_SECRET` is required and must be at least 32 characters. If it is
 missing or too short, startup fails with a clear error and exit code 1.
 
+To run the automated test suite against the separate test database, see
+[Running the tests](#running-the-tests).
+
 ## Environment variables
 
 | Variable | Purpose |
 | --- | --- |
-| `NODE_ENV` | `development` by default. `production` enables `Secure` session cookies and `trust proxy` (1 hop). `test` disables rate limiters for the future automated suite. |
+| `NODE_ENV` | `development` by default. `production` enables `Secure` session cookies and `trust proxy` (1 hop). `test` disables rate limiters and is set automatically by `npm test`. |
 | `PORT` | API port. Defaults to `3000`. |
 | `CORS_ORIGIN` | Comma-separated allowlist of browser origins. Defaults to `http://localhost:5173` when unset. Exact origins including scheme and port; no wildcards. |
-| `DATABASE_URL` | PostgreSQL connection string used by Prisma and the session store. |
-| `DATABASE_URL_TEST` | Separate test database for phase 7. |
+| `DATABASE_URL` | PostgreSQL connection string used by Prisma and the session store for the application database. |
+| `DATABASE_URL_TEST` | Separate test database used only by `npm test`. Must differ from `DATABASE_URL` and use a database name ending in `_test`. |
 | `SESSION_SECRET` | Session signing secret. Required, minimum 32 characters. Changing it invalidates existing cookies. |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin account created by the seed. |
 | `SEED_MEMBER_PASSWORD` | Password for the seeded `ahmed` and `sara` members. |
@@ -97,6 +105,39 @@ Expected response:
 | `npm run db:seed` | Seed the database |
 | `npm run db:reset` | Reset the database and reseed it |
 | `npm run db:studio` | Open Prisma Studio |
+| `npm test` | Run the Vitest + Supertest suite against `DATABASE_URL_TEST` |
+| `npm run test:watch` | Run the test suite in watch mode |
+
+## Running the tests
+
+```powershell
+npm test
+```
+
+The tests use Vitest and Supertest and only connect to `DATABASE_URL_TEST`
+(`ideahub_test` in `.env.example`). They never use or modify `DATABASE_URL`.
+
+Before the tests run, `test/globalSetup.js`:
+
+1. Verifies `DATABASE_URL_TEST` is set, differs from `DATABASE_URL`, and has a
+   database name ending in `_test`.
+2. Connects to PostgreSQL's `postgres` maintenance database and creates the
+   test database if it does not exist.
+3. Runs `prisma migrate reset --force --skip-seed --skip-generate` with
+   `DATABASE_URL` pointed at the test database, so every test run starts from a
+   freshly migrated, empty test schema.
+
+The test worker asserts that its `DATABASE_URL` equals `DATABASE_URL_TEST` and
+runs with `NODE_ENV=test`. Each test creates its own admin fixture and API
+users, so the development seed database is untouched and no seed step is needed
+before testing. Rate limiters are disabled under `NODE_ENV=test`; all other
+validation, session, and database behavior is the real application stack.
+
+Coverage includes every section 17 acceptance scenario plus BR01 unique
+email/username, BR10 pin only approved ideas, BR12 rejection reason required,
+BR14 editing an approved idea returns it to pending while preserving votes and
+comments, BR15 archived ideas reject votes/comments, unauthenticated voting
+`401`, and concurrent duplicate votes leaving exactly one vote row.
 
 ## Seed data
 
@@ -104,6 +145,17 @@ The seed script reads these variables from `.env`:
 
 - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` for the admin account.
 - `SEED_MEMBER_PASSWORD` for the sample members.
+
+Seeded accounts:
+
+| Account | Email | Role | Password source |
+| --- | --- | --- | --- |
+| `admin` (`ADMIN_USERNAME`) | `admin@ideahub.local` (`ADMIN_EMAIL`) | `admin` | `ADMIN_PASSWORD` in `.env` |
+| `ahmed` | `ahmed@example.com` | `member` | `SEED_MEMBER_PASSWORD` in `.env` (`Password123!` in `.env.example`) |
+| `sara` | `sara@example.com` | `member` | `SEED_MEMBER_PASSWORD` in `.env` (`Password123!` in `.env.example`) |
+
+Login accepts either username or email. Change the passwords in `.env` before
+seeding; re-run `npm run db:seed` after changing them to update the hashes.
 
 Sample data:
 
@@ -183,6 +235,40 @@ keep following these conventions.
 ## API
 
 Unless noted otherwise, endpoints return JSON.
+
+### Endpoint list
+
+| Method and path | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | Public | API and database health check |
+| `POST /api/auth/signup` | Public | Create a member account |
+| `POST /api/auth/login` | Public | Start a session |
+| `POST /api/auth/logout` | Public | Destroy the current session |
+| `GET /api/auth/me` | Authenticated | Current user |
+| `GET /api/profile` | Authenticated | Current user's profile |
+| `PATCH /api/profile` | Authenticated | Update own profile |
+| `GET /api/ideas` | Public, optional session | Approved idea feed with search/filter/sort/pagination |
+| `GET /api/ideas/:id` | Public, optional session | Idea details (non-public ideas limited to author/admin) |
+| `POST /api/ideas` | Authenticated | Submit a pending idea |
+| `GET /api/me/ideas` | Authenticated | Own ideas across all statuses |
+| `PATCH /api/ideas/:id` | Authenticated (author) | Edit or resubmit own idea |
+| `DELETE /api/ideas/:id` | Authenticated (author) | Withdraw own idea |
+| `PUT /api/ideas/:id/vote` | Authenticated | Idempotently upvote an approved idea |
+| `DELETE /api/ideas/:id/vote` | Authenticated | Idempotently withdraw own vote |
+| `GET /api/ideas/:id/comments` | Public, optional session | Visible comments for an idea, oldest first |
+| `POST /api/ideas/:id/comments` | Authenticated | Comment on an approved idea |
+| `PATCH /api/comments/:id` | Authenticated (author) | Edit own comment content |
+| `DELETE /api/comments/:id` | Authenticated (author or admin) | Delete a comment |
+| `GET /api/admin/ideas` | Admin | Review queue filtered by `status` |
+| `POST /api/admin/ideas/:id/approve` | Admin | Approve a pending idea |
+| `POST /api/admin/ideas/:id/reject` | Admin | Reject a pending idea with a required reason |
+| `POST /api/admin/ideas/:id/pin` | Admin | Pin an approved idea to the top of the feed |
+| `POST /api/admin/ideas/:id/unpin` | Admin | Remove an idea's pinned state |
+| `POST /api/admin/ideas/:id/archive` | Admin | Unpublish an approved idea |
+| `POST /api/admin/ideas/:id/restore` | Admin | Restore an archived idea to the feed |
+| `PATCH /api/admin/comments/:id` | Admin | Hide or unhide a comment |
+
+Detailed request/response examples follow for each endpoint group.
 
 Success responses use:
 
@@ -861,7 +947,8 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
   survives `docker compose down`.
 - `docker compose down -v` deletes the volume and all data.
 - The init script also creates the `ideahub_test` database for the automated
-  test suite added in a later phase.
+  test suite. `npm test` creates it automatically if it is missing and resets it
+  before each run.
 - The example uses host port `5434` because a local PostgreSQL often occupies
   `5432`. If you change `POSTGRES_PORT`, update both `DATABASE_URL` and
   `DATABASE_URL_TEST` to match.
@@ -872,6 +959,7 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
 
 ## API documentation status
 
-Phase 6 documents all endpoint groups above: health, auth, profile, public
+All endpoint groups are documented above: health, auth, profile, public
 feed/details, member ideas, votes, comments, admin ideas, and admin comment
-moderation.
+moderation, with request/response examples, error codes, status transitions,
+and the CSRF rationale.
