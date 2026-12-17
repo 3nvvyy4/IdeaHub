@@ -28,18 +28,36 @@
 - Non-public or invalid ideas show a friendly 404 page; non-approved ideas visible to their author/admin show a status notice (and rejection reason when rejected).
 - Details loading skeletons, comments loading/empty/error states, and retry for failed idea/comment requests.
 
+### F3 — Voting and comments (verified)
+- Inline `VoteButton` on feed cards and Idea Details (optimistic upvote/withdraw with server sync, error rollback, and login redirect for visitors).
+- `CommentSection` and `CommentItem` on Idea Details: comment creation form for members (2000-character limit and counter), "Log in to comment" prompt for visitors, inline edit and delete (with `ConfirmDialog`) for comment authors, and admin moderation actions (hide/unhide via `PATCH /api/admin/comments/:id` and delete).
+- Handles 401, 403, 404, 409, 422, and 429 API errors cleanly across voting and commenting.
+
+### F4 — Propose Idea, My Ideas, Profile (verified)
+- Propose Idea (`/propose`) and Edit Idea (`/ideas/:id/edit`) via `IdeaFormPage`: title/description character counters, category select, inline validation, backend 422 field error mapping, approved-idea edit warning, rejection reason notice, and archived-idea edit guard.
+- My Ideas (`/my-ideas`): status filter tabs with counts (`All`, `Pending`, `Approved`, `Rejected`, `Archived`), rejection reason display, edit/resubmit link, and withdraw flow with `ConfirmDialog`.
+- Profile (`/profile`): edit username, full name, bio, and http/https avatar URL with live avatar preview, read-only email/role display, reset button, and 409/422 error handling.
+
+### F5 — Admin Dashboard
+- Admin Dashboard (`/admin`, protected by `RequireAdmin`; members receive the `/403` page).
+- Status tabs (`Pending`, `Approved`, `Rejected`, `Archived`) synced with `?status=` query parameter, live item counts per queue, refresh action, and loading/empty/error states with retry.
+- Review queue cards (`AdminIdeaCard`) display the full idea description, category, status/featured badges, author details, dates, vote/comment counts, rejection reason (when rejected), and a link to Idea Details for inline comment moderation.
+- Pending actions: Approve (`POST /api/admin/ideas/:id/approve`) and Reject (`POST /api/admin/ideas/:id/reject`) via accessible `RejectIdeaDialog` with required reason validation (1-2000 chars) and backend 422 error mapping.
+- Approved actions: Pin / Unpin (`POST /api/admin/ideas/:id/pin` and `/unpin`) and Archive (`POST /api/admin/ideas/:id/archive`) guarded by `ConfirmDialog`.
+- Archived actions: Restore (`POST /api/admin/ideas/:id/restore`).
+- Handles 401, 403, 404, 409, 422, and 429 responses with clear messages and queue synchronization.
+- Removed unused `PlaceholderPage.jsx`.
+
 ## Next
 
-- **F3 — Voting and comments**: inline vote button on cards and details (toggle vote / withdraw vote, login redirect for visitors), comment form for members with "Log in to comment" for visitors, edit/delete own comments, admin hide/unhide and delete moderation, confirm dialogs.
-- **F4 — Propose Idea, My Ideas, Profile**: idea form with counters and edit/resubmit flow, status tabs and withdraw confirm dialog, profile editing with live avatar preview.
-- **F5 — Admin Dashboard**: review queue tabs with counts, approve/reject modal with required reason, pin/unpin, archive/restore, comment moderation.
 - **F6 — Polish**: full responsive/accessibility pass, frontend README, final QA.
 
 ## Missing backend endpoints
 
-None. All endpoints used by F1 and F2 exist in the backend and were verified against `src/routes`, `src/schemas`, and `src/services`.
+None. All endpoints used by F1 through F5 exist in the backend and were verified against `src/routes`, `src/schemas`, and `src/services`.
 
 ## Verification
 
-- `npm run build` passes.
-- Manually verified against the running backend through the Vite proxy: visitor feed, search/filter empty state, idea details/comments, 404 idea page, login validation/error toasts, protected-route redirect to `/login`, and successful login/logout via the proxy cookie flow.
+- F3 and F4 recorded as verified per user confirmation.
+- `npm run build` passes after F5 changes.
+- F1 and F2 previously verified manually against the running backend through the Vite proxy.

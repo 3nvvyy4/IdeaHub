@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import ErrorBoundary from './components/ErrorBoundary'
 import Layout from './components/Layout'
 import { GuestOnly, RequireAdmin, RequireAuth } from './components/ProtectedRoute'
+import AdminDashboardPage from './pages/AdminDashboardPage'
 import FeedPage from './pages/FeedPage'
 import ForbiddenPage from './pages/ForbiddenPage'
 import IdeaDetailsPage from './pages/IdeaDetailsPage'
@@ -10,7 +11,6 @@ import IdeaFormPage from './pages/IdeaFormPage'
 import LoginPage from './pages/LoginPage'
 import MyIdeasPage from './pages/MyIdeasPage'
 import NotFoundPage from './pages/NotFoundPage'
-import PlaceholderPage from './pages/PlaceholderPage'
 import ProfilePage from './pages/ProfilePage'
 import SignupPage from './pages/SignupPage'
 
@@ -46,15 +46,7 @@ export default function App() {
           </Route>
 
           <Route element={<RequireAdmin />}>
-            <Route
-              path="admin"
-              element={
-                <PlaceholderPage
-                  title="Admin Dashboard"
-                  description="Reviewing submissions, pinning ideas and moderating comments will be available soon."
-                />
-              }
-            />
+            <Route path="admin" element={<AdminDashboardPage />} />
           </Route>
 
           <Route path="403" element={<ForbiddenPage />} />

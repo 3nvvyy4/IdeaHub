@@ -105,6 +105,17 @@ export function validateComment(content) {
   return ''
 }
 
+export function validateRejectionReason(reason) {
+  const trimmed = reason.trim()
+  if (!trimmed) {
+    return 'Rejection reason is required.'
+  }
+  if (trimmed.length > 2000) {
+    return 'Rejection reason must be at most 2000 characters.'
+  }
+  return ''
+}
+
 export function validateProfile({ username, fullName, bio, avatarUrl }) {
   const errors = {}
   const normalizedUsername = username.trim().toLowerCase()
