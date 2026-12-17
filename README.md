@@ -51,6 +51,23 @@ Stack: Node.js, Express, PostgreSQL, Prisma, Argon2.
 
 The API runs at `http://localhost:3000`.
 
+`SESSION_SECRET` is required and must be at least 32 characters. If it is
+missing or too short, startup fails with a clear error and exit code 1.
+
+## Environment variables
+
+| Variable | Purpose |
+| --- | --- |
+| `NODE_ENV` | `development` by default. `production` enables `Secure` session cookies and `trust proxy` (1 hop). `test` disables rate limiters for the future automated suite. |
+| `PORT` | API port. Defaults to `3000`. |
+| `CORS_ORIGIN` | Comma-separated allowlist of browser origins. Defaults to `http://localhost:5173` when unset. Exact origins including scheme and port; no wildcards. |
+| `DATABASE_URL` | PostgreSQL connection string used by Prisma and the session store. |
+| `DATABASE_URL_TEST` | Separate test database for phase 7. |
+| `SESSION_SECRET` | Session signing secret. Required, minimum 32 characters. Changing it invalidates existing cookies. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin account created by the seed. |
+| `SEED_MEMBER_PASSWORD` | Password for the seeded `ahmed` and `sara` members. |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Local Docker Compose PostgreSQL settings. |
+
 ## Health check
 
 ```powershell
@@ -98,6 +115,289 @@ Sample data:
 
 The seed is safe to re-run: it upserts the users and recreates only the sample ideas.
 
+## Authentication and security
+
+- Passwords are hashed with Argon2. Hashes are never returned in responses or
+  logged.
+- Sessions use `express-session` with `connect-pg-simple` and a PostgreSQL
+  `session` table. The table is created automatically on first session use and
+  is not part of the Prisma schema or the four IdeaHub data tables.
+- The session cookie is named `ideahub.sid` and is `HttpOnly`, `SameSite=Lax`,
+  `Path=/`, and expires after 7 days. It is `Secure` when
+  `NODE_ENV=production`.
+- Successful login regenerates the session ID before storing `userId`. Logout
+  destroys the session and clears the cookie.
+- `requireAuth` reloads the safe user from the database on every request. If
+  the user no longer exists, the stale session is destroyed, the cookie is
+  cleared, and the request receives `401 UNAUTHENTICATED`.
+- `requireAdmin` returns `401 UNAUTHENTICATED` when no user is attached and
+  `403 FORBIDDEN` for non-admin members. Admin feature routes are added in
+  phase 4.
+- Credentialed CORS is enabled only for the exact origins in `CORS_ORIGIN`.
+  Disallowed origins receive no CORS headers.
+- Rate limits per IP, using an in-memory store that resets when the API
+  restarts and is skipped when `NODE_ENV=test`:
+  - `POST /api/auth/login`: 10 failed attempts per 15 minutes. Successful
+    logins are not counted.
+  - `POST /api/auth/signup`: 20 attempts per hour.
+  - Exceeding a limit returns `429` with code `TOO_MANY_REQUESTS` in the
+    standard error envelope.
+
+### Global request guard (POST, PUT, PATCH, DELETE)
+
+Every `POST`, `PUT`, `PATCH`, and `DELETE` request passes through a global guard
+before JSON parsing, sessions, and routes:
+
+- If an `Origin` header is present, it must exactly match an entry in
+  `CORS_ORIGIN`. Otherwise the request is rejected with
+  `403 FORBIDDEN` (`"Origin is not allowed"`). Requests without an `Origin`
+  header, such as curl or server-to-server calls, are allowed.
+- If the request has a body (nonzero `Content-Length` or a
+  `Transfer-Encoding` header), its media type must be `application/json`
+  (a charset parameter such as `application/json; charset=utf-8` is allowed).
+  Other content types are rejected with `415 UNSUPPORTED_MEDIA_TYPE`.
+  Bodyless requests such as logout are allowed without a `Content-Type`.
+- Malformed JSON is rejected with `400 INVALID_JSON`.
+- `GET`, `HEAD`, and `OPTIONS` requests are not blocked by this guard. CORS
+  still controls which browser origins can read their responses.
+
+### CSRF approach
+
+No CSRF token endpoint is provided. State-changing requests are protected by
+layered browser controls instead:
+
+1. The session cookie is `SameSite=Lax` and `HttpOnly`, so cross-site unsafe
+   browser requests do not carry the session cookie.
+2. The global request guard rejects unsafe requests whose `Origin` header is
+   present and not in the `CORS_ORIGIN` allowlist.
+3. Unsafe requests with a body must use `Content-Type: application/json`. Plain
+   HTML forms cannot send that media type, and cross-origin `fetch` requests
+   with JSON trigger a CORS preflight that only allowlisted origins pass.
+4. Credentialed CORS is restricted to explicitly configured origins, never a
+   wildcard.
+
+Non-browser clients without an `Origin` header are allowed because they do not
+carry a victim browser's ambient cookie. Every future state-changing route must
+keep following these conventions.
+
+## API
+
+Unless noted otherwise, endpoints return JSON.
+
+Success responses use:
+
+```json
+{
+  "data": {}
+}
+```
+
+Error responses use:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Validation failed",
+    "details": [
+      {
+        "field": "email",
+        "message": "Enter a valid email address"
+      }
+    ]
+  }
+}
+```
+
+`details` is included only when additional information exists, such as field
+validation failures.
+
+### User representation
+
+Endpoints that return a user use this shape. `passwordHash` is never included.
+
+```json
+{
+  "id": 1,
+  "username": "ahmed",
+  "email": "ahmed@example.com",
+  "fullName": "Ahmed",
+  "bio": null,
+  "avatarUrl": null,
+  "role": "member",
+  "createdAt": "2026-12-17T12:00:00.000Z"
+}
+```
+
+### `POST /api/auth/signup`
+
+Create a member account. Signup does not start a session; log in afterward.
+
+Request body:
+
+```json
+{
+  "username": "NewMember",
+  "email": "NewMember@Example.com",
+  "password": "Password123!"
+}
+```
+
+- `username` is trimmed and lowercased, then validated as 3–30 characters using
+  only letters, numbers, dots, underscores, and hyphens.
+- `email` is trimmed and lowercased, then validated as an email address up to
+  254 characters.
+- `password` is 8–128 characters and is not trimmed.
+- Unknown fields are stripped. The service always creates `role: "member"`,
+  even if the request includes `role: "admin"`.
+
+Responses:
+
+- `201` — `{ "data": user }`. No session cookie is set.
+- `409 EMAIL_IN_USE` — `"Email is already registered"`.
+- `409 USERNAME_TAKEN` — `"Username is already taken"`.
+- `422 VALIDATION_ERROR` — invalid fields, with `details`.
+- `429 TOO_MANY_REQUESTS` — signup rate limit exceeded.
+
+### `POST /api/auth/login`
+
+Request body:
+
+```json
+{
+  "identifier": "ahmed@example.com",
+  "password": "Password123!"
+}
+```
+
+- `identifier` is trimmed and lowercased, then matched against either `email`
+  or `username`. Email login is case-insensitive; usernames are stored
+  lowercase.
+- Unknown identifiers and wrong passwords both return the same generic error:
+  `401 INVALID_CREDENTIALS` with `"Invalid credentials"`.
+- On success the session ID is regenerated and the session cookie is set.
+
+Responses:
+
+- `200` — `{ "data": user }` and `Set-Cookie: ideahub.sid=...`.
+- `401 INVALID_CREDENTIALS` — unknown identifier or wrong password.
+- `422 VALIDATION_ERROR` — missing or invalid fields.
+- `429 TOO_MANY_REQUESTS` — login rate limit exceeded.
+
+### `POST /api/auth/logout`
+
+Destroys the current session if one exists and clears the session cookie. No
+authentication or body is required, and repeated calls succeed.
+
+Response: `200`
+
+```json
+{
+  "data": {
+    "message": "Logged out"
+  }
+}
+```
+
+### `GET /api/auth/me`
+
+Requires a valid session. Returns the currently authenticated user.
+
+- `200` — `{ "data": user }`.
+- `401 UNAUTHENTICATED` — missing, invalid, expired, or stale session.
+
+### `GET /api/profile`
+
+Requires a valid session. Returns the current user's profile.
+
+- `200` — `{ "data": user }`.
+- `401 UNAUTHENTICATED`.
+
+### `PATCH /api/profile`
+
+Requires a valid session. Updates the current user's profile. At least one
+recognized field is required.
+
+| Field | Rules |
+| --- | --- |
+| `username` | Trimmed and lowercased, then 3–30 characters using only letters, numbers, dots, underscores, and hyphens. Must be unique. |
+| `fullName` | Nullable string, trimmed, max 100 characters. An empty or whitespace-only string becomes `null`. |
+| `bio` | Nullable string, trimmed, max 1000 characters. An empty or whitespace-only string becomes `null`. |
+| `avatarUrl` | Nullable string, trimmed, max 2048 characters. Must be a valid `http://` or `https://` URL, or `null`. Empty string is invalid. |
+
+Unknown fields are stripped. `email`, `role`, and `passwordHash` cannot be
+changed through this endpoint. Avatar upload is out of scope; only the text URL
+is stored.
+
+Example request:
+
+```json
+{
+  "fullName": "Ahmed Hassan",
+  "bio": "Community organizer",
+  "avatarUrl": "https://example.com/avatar.png"
+}
+```
+
+Responses:
+
+- `200` — `{ "data": updatedUser }`.
+- `401 UNAUTHENTICATED`.
+- `409 USERNAME_TAKEN` — `"Username is already taken"`.
+- `422 VALIDATION_ERROR` — empty patch, invalid field, or only unknown fields;
+  includes `details`.
+
+## Error codes
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `400` | `INVALID_JSON` | Request body is not valid JSON. |
+| `401` | `UNAUTHENTICATED` | Authentication is required. |
+| `401` | `INVALID_CREDENTIALS` | Login identifier or password is incorrect. |
+| `403` | `FORBIDDEN` | Origin is not allowed or admin access is required. |
+| `404` | `NOT_FOUND` | Route or resource not found. |
+| `409` | `EMAIL_IN_USE` | Email is already registered. |
+| `409` | `USERNAME_TAKEN` | Username is already taken. |
+| `409` | `CONFLICT` | Other unique constraint conflict. |
+| `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds the JSON size limit. |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Body is not `application/json` or encoding is unsupported. |
+| `422` | `VALIDATION_ERROR` | Request validation failed; see `details`. |
+| `429` | `TOO_MANY_REQUESTS` | Rate limit exceeded. |
+| `500` | `INTERNAL_ERROR` | Unexpected server error; details are not exposed. |
+| `503` | `DATABASE_UNAVAILABLE` | Health check cannot reach PostgreSQL. |
+
+## Quick manual check
+
+With the API running, this PowerShell flow signs in as the seeded admin, keeps
+the session cookie in `$session`, and calls protected endpoints:
+
+```powershell
+$base = 'http://localhost:3000'
+
+$loginBody = @{
+  identifier = 'admin'
+  password   = '<ADMIN_PASSWORD>'
+} | ConvertTo-Json
+
+$login = Invoke-RestMethod -Method Post -Uri "$base/api/auth/login" `
+  -ContentType 'application/json' -Body $loginBody -SessionVariable session
+$login.data
+
+(Invoke-RestMethod -Uri "$base/api/auth/me" -WebSession $session).data
+
+$profileBody = @{
+  fullName = 'IdeaHub Admin'
+  bio      = 'Testing profile updates'
+} | ConvertTo-Json
+
+(Invoke-RestMethod -Method Patch -Uri "$base/api/profile" `
+  -ContentType 'application/json' -Body $profileBody -WebSession $session).data
+
+Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -WebSession $session
+```
+
+Replace `<ADMIN_PASSWORD>` with the value from `.env`.
+
 ## Database notes
 
 - PostgreSQL data is stored in the named Docker volume `ideahub_pgdata`, so it
@@ -108,8 +408,12 @@ The seed is safe to re-run: it upserts the users and recreates only the sample i
 - The example uses host port `5434` because a local PostgreSQL often occupies
   `5432`. If you change `POSTGRES_PORT`, update both `DATABASE_URL` and
   `DATABASE_URL_TEST` to match.
+- The `session` table is managed by `connect-pg-simple`, not Prisma. It is
+  created on first session write and dropped by `npm run db:reset`; the store
+  recreates it automatically. Avoid running `prisma migrate dev` against a
+  database that already contains this extra table, as Prisma may report drift.
 
-## API documentation
+## API documentation status
 
-The endpoint documentation will be completed in phase 7. This phase only
-includes the operational health endpoint.
+Phase 2 documents the health, auth, and profile endpoints above. Documentation
+for ideas, votes, comments, and admin routes will be added in later phases.
