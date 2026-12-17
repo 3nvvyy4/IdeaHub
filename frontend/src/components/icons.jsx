@@ -1,7 +1,7 @@
 function IconBase({ className = 'h-5 w-5', children, filled = false }) {
   return (
     <svg
-      className={className}
+      className={`pointer-events-none ${className}`}
       viewBox="0 0 24 24"
       fill={filled ? 'currentColor' : 'none'}
       stroke={filled ? 'none' : 'currentColor'}

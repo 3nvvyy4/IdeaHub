@@ -31,3 +31,28 @@ export async function getIdea(id, { signal } = {}) {
   const response = await apiRequest(`/api/ideas/${encodeURIComponent(id)}`, { signal })
   return response.data
 }
+
+export async function createIdea(payload) {
+  const response = await apiRequest('/api/ideas', { method: 'POST', body: payload })
+  return response.data
+}
+
+export async function getMyIdeas({ signal } = {}) {
+  const response = await apiRequest('/api/me/ideas', { signal })
+  return response.data
+}
+
+export async function updateIdea(id, payload) {
+  const response = await apiRequest(`/api/ideas/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: payload,
+  })
+  return response.data
+}
+
+export async function withdrawIdea(id) {
+  const response = await apiRequest(`/api/ideas/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  })
+  return response.data
+}

@@ -18,6 +18,7 @@ export class ApiError extends Error {
 }
 
 const FALLBACK_MESSAGES = {
+  401: 'Please log in to continue.',
   403: 'You are not allowed to do that.',
   404: 'The requested resource was not found.',
   409: 'That action conflicts with existing data.',
@@ -72,7 +73,9 @@ export async function apiRequest(
     const message =
       response.status >= 500
         ? fallbackMessage(response.status)
-        : apiError.message || fallbackMessage(response.status)
+        : response.status === 401 && apiError.code === 'UNAUTHENTICATED'
+          ? 'Please log in to continue.'
+          : apiError.message || fallbackMessage(response.status)
 
     const error = new ApiError({
       status: response.status,

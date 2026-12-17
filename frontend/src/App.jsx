@@ -6,9 +6,12 @@ import { GuestOnly, RequireAdmin, RequireAuth } from './components/ProtectedRout
 import FeedPage from './pages/FeedPage'
 import ForbiddenPage from './pages/ForbiddenPage'
 import IdeaDetailsPage from './pages/IdeaDetailsPage'
+import IdeaFormPage from './pages/IdeaFormPage'
 import LoginPage from './pages/LoginPage'
+import MyIdeasPage from './pages/MyIdeasPage'
 import NotFoundPage from './pages/NotFoundPage'
 import PlaceholderPage from './pages/PlaceholderPage'
+import ProfilePage from './pages/ProfilePage'
 import SignupPage from './pages/SignupPage'
 
 function ScrollToTop() {
@@ -36,33 +39,10 @@ export default function App() {
           </Route>
 
           <Route element={<RequireAuth />}>
-            <Route
-              path="propose"
-              element={
-                <PlaceholderPage
-                  title="Propose Idea"
-                  description="The idea submission form will be available soon."
-                />
-              }
-            />
-            <Route
-              path="my-ideas"
-              element={
-                <PlaceholderPage
-                  title="My Ideas"
-                  description="Tracking your submissions and their review status will be available soon."
-                />
-              }
-            />
-            <Route
-              path="profile"
-              element={
-                <PlaceholderPage
-                  title="Profile"
-                  description="Profile editing will be available soon."
-                />
-              }
-            />
+            <Route path="propose" element={<IdeaFormPage mode="create" />} />
+            <Route path="ideas/:id/edit" element={<IdeaFormPage mode="edit" />} />
+            <Route path="my-ideas" element={<MyIdeasPage />} />
+            <Route path="profile" element={<ProfilePage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

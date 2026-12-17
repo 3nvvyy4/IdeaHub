@@ -7,8 +7,8 @@ import Pagination from '../components/Pagination'
 import { LightbulbIcon, SearchIcon } from '../components/icons'
 import { getIdeas } from '../api/ideas'
 import { useAuth } from '../context/AuthContext'
+import { CATEGORIES } from '../utils/constants'
 
-const CATEGORIES = ['Project', 'Event', 'Improvement', 'Other']
 const SORT_OPTIONS = [
   { value: 'popular', label: 'Popular' },
   { value: 'recent', label: 'Recent' },
@@ -100,7 +100,13 @@ export default function FeedPage() {
       active = false
       controller.abort()
     }
-  }, [search, category, sort, page, reloadKey])
+  }, [search, category, sort, page, reloadKey, user?.id])
+
+  function handleIdeaUpdate(updatedIdea) {
+    setIdeas((current) =>
+      current.map((item) => (item.id === updatedIdea.id ? { ...item, ...updatedIdea } : item)),
+    )
+  }
 
   function handleClearFilters() {
     setSearchText('')
@@ -221,7 +227,7 @@ export default function FeedPage() {
       <>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {ideas.map((idea) => (
-            <IdeaCard key={idea.id} idea={idea} />
+            <IdeaCard key={idea.id} idea={idea} onUpdate={handleIdeaUpdate} />
           ))}
         </div>
         <Pagination

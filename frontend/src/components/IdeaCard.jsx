@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom'
 import Avatar from './Avatar'
 import StatusBadge from './StatusBadge'
-import { CommentIcon, UpvoteIcon } from './icons'
+import VoteButton from './VoteButton'
+import { CommentIcon } from './icons'
 import { formatDate, getDisplayName } from '../utils/format'
 
-export default function IdeaCard({ idea }) {
+export default function IdeaCard({ idea, onUpdate }) {
   const authorName = getDisplayName(idea.author)
   const date = idea.publishedAt || idea.createdAt
-  const voteLabel = `${idea.voteCount} ${idea.voteCount === 1 ? 'vote' : 'votes'}`
   const commentLabel = `${idea.commentCount} ${idea.commentCount === 1 ? 'comment' : 'comments'}`
 
   return (
@@ -53,11 +53,8 @@ export default function IdeaCard({ idea }) {
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3.5">
-        <div className="flex items-center gap-4 text-xs font-medium text-muted">
-          <span className="inline-flex items-center gap-1.5" aria-label={voteLabel}>
-            <UpvoteIcon className="h-4 w-4" />
-            {idea.voteCount}
-          </span>
+        <div className="flex items-center gap-3 text-xs font-medium text-muted">
+          <VoteButton idea={idea} onUpdate={onUpdate} />
           <span className="inline-flex items-center gap-1.5" aria-label={commentLabel}>
             <CommentIcon className="h-4 w-4" />
             {idea.commentCount}
