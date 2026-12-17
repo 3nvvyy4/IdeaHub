@@ -7,17 +7,32 @@ export function formatZodIssues(error) {
   }))
 }
 
+function validationError(error) {
+  return new AppError(422, 'VALIDATION_ERROR', 'Validation failed', formatZodIssues(error))
+}
+
 export function validate(schema) {
   return (req, res, next) => {
     const result = schema.safeParse(req.body)
 
     if (!result.success) {
-      return next(
-        new AppError(422, 'VALIDATION_ERROR', 'Validation failed', formatZodIssues(result.error)),
-      )
+      return next(validationError(result.error))
     }
 
     req.body = result.data
+    next()
+  }
+}
+
+export function validateQuery(schema) {
+  return (req, res, next) => {
+    const result = schema.safeParse(req.query)
+
+    if (!result.success) {
+      return next(validationError(result.error))
+    }
+
+    req.validatedQuery = result.data
     next()
   }
 }

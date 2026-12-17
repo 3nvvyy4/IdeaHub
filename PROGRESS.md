@@ -87,6 +87,45 @@ Track phase-by-phase progress against `PROMPT.md`.
   comments, rejected-idea resubmission, archived edit rejection, withdrawal
   hard delete, and cascade deletion of votes/comments.
 
+## Phase 4 — Admin (complete)
+
+- Added `/api/admin` router protected by `requireAuth` and `requireAdmin`
+  (`401` unauthenticated, `403` for members).
+- Added `GET /api/admin/ideas?status=...` review queue with optional status
+  filter (`pending` by default), Zod query validation, newest-first ordering,
+  author details, database-aggregated counts, and `hasVoted`.
+- Added transactional admin actions:
+  - `approve`: `pending` → `approved`, sets `publishedAt` and review metadata,
+    clears rejection reason, keeps `isFeatured` false.
+  - `reject`: `pending` → `rejected`; trimmed `reason` (1–2000, non-blank) is
+    required; stores `rejectionReason`, review metadata, clears publication;
+    author can read the reason in My Ideas.
+  - `pin`: only `approved` ideas; sets `isFeatured: true` without changing
+    status; non-approved returns `409 IDEA_NOT_APPROVED`; idempotent.
+  - `unpin`: sets `isFeatured: false`, idempotent.
+  - `archive`: `approved` → `archived`; clears `isFeatured`, `publishedAt`,
+    and rejection reason; updates review metadata.
+  - `restore`: `archived` → `approved`; sets new `publishedAt`, keeps
+    `isFeatured: false` until pinned again, clears rejection reason.
+- Invalid status transitions return `409 INVALID_STATUS_TRANSITION` with clear
+  messages; invalid IDs return `400 INVALID_ID`; missing ideas return
+  `404 IDEA_NOT_FOUND`.
+- Verified with 5 Phase 4 integration groups plus the 7 Phase 3 groups:
+  - Member submits idea → `pending`; admin approves → `approved`.
+  - Rejection without a reason or with blank/unknown fields fails with `422`;
+    rejection with a reason succeeds and appears in the author's My Ideas;
+    editing/resubmitting clears the reason.
+  - Editing an approved (including pinned, with votes/comments) idea returns it
+    to `pending`, clears `isFeatured`, `publishedAt`, and review metadata, and
+    preserves votes/comments; reapproval requires pinning again.
+  - Member calls to every admin endpoint return `403`; unauthenticated calls
+    return `401`.
+  - Pinning pending, rejected, or archived ideas fails with
+    `409 IDEA_NOT_APPROVED`; pin/unpin are idempotent on approved ideas.
+  - Archive/restore transitions, invalid approvals/rejections/restores/archives,
+    queue filters, and invalid/missing IDs.
+
 ### Next phase
 
-Phase 4 — Admin: review queue, approve, reject, pin/unpin, archive/restore.
+Phase 5 — Public feed and idea details: search, category filter, sorting,
+pagination, visibility, and counts.

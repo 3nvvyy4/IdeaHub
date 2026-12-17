@@ -5,6 +5,7 @@ import { config } from './config.js'
 import { sessionMiddleware } from './db/session.js'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { requestGuard } from './middleware/requestGuard.js'
+import { adminRouter } from './routes/admin.js'
 import { authRouter } from './routes/auth.js'
 import { healthRouter } from './routes/health.js'
 import { ideasRouter, myIdeasRouter } from './routes/ideas.js'
@@ -36,6 +37,7 @@ app.use('/api/auth', authRouter)
 app.use('/api/profile', profileRouter)
 app.use('/api/ideas', ideasRouter)
 app.use('/api/me/ideas', myIdeasRouter)
+app.use('/api/admin', adminRouter)
 
 app.use(notFoundHandler)
 app.use(errorHandler)

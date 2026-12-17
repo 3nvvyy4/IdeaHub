@@ -131,8 +131,8 @@ The seed is safe to re-run: it upserts the users and recreates only the sample i
   the user no longer exists, the stale session is destroyed, the cookie is
   cleared, and the request receives `401 UNAUTHENTICATED`.
 - `requireAdmin` returns `401 UNAUTHENTICATED` when no user is attached and
-  `403 FORBIDDEN` for non-admin members. Admin feature routes are added in
-  phase 4.
+  `403 FORBIDDEN` for non-admin members. Every `/api/admin` route uses both
+  `requireAuth` and `requireAdmin`.
 - Credentialed CORS is enabled only for the exact origins in `CORS_ORIGIN`.
   Disallowed origins receive no CORS headers.
 - Rate limits per IP, using an in-memory store that resets when the API
@@ -382,7 +382,8 @@ Idea responses from member and admin endpoints use this shape:
 - `voteCount` and `commentCount` are computed by database aggregation.
   `commentCount` excludes hidden comments.
 - `hasVoted` is `true` when the authenticated user has voted on the idea.
-- `reviewedBy` is the admin user ID that last reviewed or archived the idea.
+- `reviewedBy` is the admin user ID that last approved, rejected, archived, or
+  restored the idea. Editing an idea clears review metadata.
 
 ### Ideas
 
@@ -473,6 +474,105 @@ Response: `200`
 Other responses: `400 INVALID_ID`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`,
 `404 IDEA_NOT_FOUND`.
 
+### Admin ideas
+
+All admin routes require authentication and the `admin` role. Unauthenticated
+requests return `401 UNAUTHENTICATED`; members receive `403 FORBIDDEN`
+(`"Admin access required"`). Invalid IDs return `400 INVALID_ID`, unknown idea
+IDs return `404 IDEA_NOT_FOUND`, and admins do not receive hidden-idea `404`s.
+
+Admin action responses return the updated idea as `200 { "data": idea }`.
+
+#### `GET /api/admin/ideas?status=pending`
+
+Returns ideas filtered by status, newest first.
+
+- `status` is optional and must be one of `pending`, `approved`, `rejected`,
+  or `archived`. It defaults to `pending`.
+- `200` — `{ "data": [idea, ...] }`.
+- `422 VALIDATION_ERROR` — invalid status value.
+
+#### `POST /api/admin/ideas/:id/approve`
+
+Approves a `pending` idea (BR09).
+
+- Sets `status: "approved"`, `publishedAt` to the current time, `reviewedBy` and
+  `reviewedAt`, resets `isFeatured: false`, and clears `rejectionReason`.
+- `200` — `{ "data": updatedIdea }`.
+- `409 INVALID_STATUS_TRANSITION` — idea is not pending.
+
+#### `POST /api/admin/ideas/:id/reject`
+
+Rejects a `pending` idea (BR09, BR12). Request body:
+
+```json
+{
+  "reason": "Please include a budget and timeline."
+}
+```
+
+- `reason` is required, trimmed, 1–2000 characters, and must not be blank.
+- Sets `status: "rejected"`, stores `rejectionReason`, sets `reviewedBy` and
+  `reviewedAt`, and clears `isFeatured` and `publishedAt`.
+- Authors can read `rejectionReason` via `GET /api/me/ideas`; editing the idea
+  resubmits it as `pending` and clears the reason.
+- `200` — `{ "data": updatedIdea }`.
+- `422 VALIDATION_ERROR` — missing or blank reason, with `details`.
+- `409 INVALID_STATUS_TRANSITION` — idea is not pending.
+
+#### `POST /api/admin/ideas/:id/pin`
+
+Pins an `approved` idea to the top of the public feed (BR10, BR11).
+
+- Requires `status: "approved"`; otherwise returns
+  `409 IDEA_NOT_APPROVED` (`"Only approved ideas can be pinned"`).
+- Sets `isFeatured: true` without changing `status`. Repeating pin on an
+  already-featured idea succeeds.
+- `200` — `{ "data": updatedIdea }`.
+
+#### `POST /api/admin/ideas/:id/unpin`
+
+Sets `isFeatured: false` without changing `status`. Works for any existing idea
+and is idempotent.
+
+- `200` — `{ "data": updatedIdea }`.
+
+#### `POST /api/admin/ideas/:id/archive`
+
+Archives an `approved` idea (unpublish). Archived ideas disappear from the
+public feed and cannot receive votes or comments (BR04, BR15).
+
+- Requires `status: "approved"`. Sets `status: "archived"`,
+  `isFeatured: false`, `publishedAt: null`, `rejectionReason: null`, and updates
+  `reviewedBy`/`reviewedAt`.
+- `200` — `{ "data": updatedIdea }`.
+- `409 INVALID_STATUS_TRANSITION` — idea is not approved.
+
+#### `POST /api/admin/ideas/:id/restore`
+
+Restores an `archived` idea to the public feed.
+
+- Requires `status: "archived"`. Sets `status: "approved"`, `publishedAt` to the
+  current time, `isFeatured: false` (pin again separately), clears
+  `rejectionReason`, and updates `reviewedBy`/`reviewedAt`.
+- `200` — `{ "data": updatedIdea }`.
+- `409 INVALID_STATUS_TRANSITION` — idea is not archived.
+
+### Idea status transition summary
+
+| From | Action | To |
+| --- | --- | --- |
+| — (create) | Member creates idea | `pending` |
+| `pending` | Admin approves | `approved` |
+| `pending` | Admin rejects with reason | `rejected` |
+| `rejected` | Author edits/resubmits | `pending` |
+| `approved` | Author edits (resets `isFeatured`) | `pending` |
+| `approved` | Admin archives | `archived` |
+| `archived` | Admin restores | `approved` |
+
+Editing a `pending` idea keeps it `pending`. Editing an `archived` idea is
+blocked with `409 IDEA_NOT_EDITABLE`; restore it first.
+
 ## Error codes
 
 | Status | Code | Meaning |
@@ -488,6 +588,8 @@ Other responses: `400 INVALID_ID`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`,
 | `409` | `USERNAME_TAKEN` | Username is already taken. |
 | `409` | `CONFLICT` | Other unique constraint conflict. |
 | `409` | `IDEA_NOT_EDITABLE` | Archived ideas cannot be edited. |
+| `409` | `IDEA_NOT_APPROVED` | Only approved ideas can be pinned. |
+| `409` | `INVALID_STATUS_TRANSITION` | The admin action is not allowed from the idea's current status. |
 | `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds the JSON size limit. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Body is not `application/json` or encoding is unsupported. |
 | `422` | `VALIDATION_ERROR` | Request validation failed; see `details`. |
@@ -544,6 +646,6 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
 
 ## API documentation status
 
-Phase 3 documents the health, auth, profile, and member idea endpoints above.
-Documentation for admin, public feed, votes, and comments will be added in
-later phases.
+Phase 4 documents the health, auth, profile, member idea, and admin idea
+endpoints above. Documentation for the public feed, votes, and comments will be
+added in later phases.

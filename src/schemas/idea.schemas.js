@@ -16,6 +16,10 @@ const categorySchema = z.enum(['Project', 'Event', 'Improvement', 'Other'], {
   error: 'Category must be Project, Event, Improvement, or Other',
 })
 
+export const ideaStatusSchema = z.enum(['pending', 'approved', 'rejected', 'archived'], {
+  error: 'Status must be pending, approved, rejected, or archived',
+})
+
 export const createIdeaSchema = z.object({
   title: titleSchema,
   description: descriptionSchema,
@@ -31,3 +35,15 @@ export const updateIdeaSchema = z
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'At least one idea field is required',
   })
+
+export const rejectIdeaSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(1, 'Rejection reason is required')
+    .max(2000, 'Rejection reason must be at most 2000 characters'),
+})
+
+export const adminIdeaListQuerySchema = z.object({
+  status: ideaStatusSchema.default('pending'),
+})
