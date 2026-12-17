@@ -98,6 +98,12 @@ export default function IdeaDetailsPage() {
     }
   }, [loadedIdeaId, commentsReloadKey, user?.id])
 
+  useEffect(() => {
+    if (idea?.title) {
+      document.title = `${idea.title} — IdeaHub`
+    }
+  }, [idea?.title])
+
   function handleIdeaUpdate(updatedIdea) {
     setIdea((current) =>
       current && current.id === updatedIdea.id ? { ...current, ...updatedIdea } : current,
@@ -206,7 +212,7 @@ export default function IdeaDetailsPage() {
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <article className="card p-6 sm:p-8">
+        <article className="card min-w-0 p-6 sm:p-8">
           <div className="flex flex-wrap items-center gap-2">
             {idea.isFeatured && <StatusBadge featured />}
             <span className="inline-flex items-center rounded-full bg-accent/10 px-2.5 py-1 text-xs font-medium text-accent">
@@ -220,16 +226,16 @@ export default function IdeaDetailsPage() {
           </h1>
 
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-line py-4">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <Avatar
                 name={idea.author.fullName}
                 username={idea.author.username}
                 avatarUrl={idea.author.avatarUrl}
                 size="md"
               />
-              <div>
-                <p className="text-sm font-medium text-ink">{authorName}</p>
-                <p className="text-xs text-muted">@{idea.author.username}</p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-ink">{authorName}</p>
+                <p className="truncate text-xs text-muted">@{idea.author.username}</p>
               </div>
             </div>
             <div className="flex items-center gap-1.5 text-sm text-muted sm:ml-auto">
@@ -243,7 +249,7 @@ export default function IdeaDetailsPage() {
           </div>
         </article>
 
-        <aside aria-label="Idea statistics" className="flex flex-col gap-4">
+        <aside aria-label="Idea statistics" className="flex min-w-0 flex-col gap-4">
           <div className="card p-5">
             <h2 className="text-sm font-semibold text-ink">Community activity</h2>
             <dl className="mt-4 grid grid-cols-2 gap-3">

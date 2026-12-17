@@ -14,11 +14,26 @@ import NotFoundPage from './pages/NotFoundPage'
 import ProfilePage from './pages/ProfilePage'
 import SignupPage from './pages/SignupPage'
 
-function ScrollToTop() {
+const ROUTE_TITLES = [
+  { pattern: /^\/$/, title: 'IdeaHub — CSCC Tech Department' },
+  { pattern: /^\/login$/, title: 'Login — IdeaHub' },
+  { pattern: /^\/signup$/, title: 'Sign Up — IdeaHub' },
+  { pattern: /^\/propose$/, title: 'Propose an Idea — IdeaHub' },
+  { pattern: /^\/my-ideas$/, title: 'My Ideas — IdeaHub' },
+  { pattern: /^\/profile$/, title: 'Profile — IdeaHub' },
+  { pattern: /^\/admin$/, title: 'Admin Dashboard — IdeaHub' },
+  { pattern: /^\/403$/, title: 'Access Denied — IdeaHub' },
+  { pattern: /^\/ideas\/[^/]+\/edit$/, title: 'Edit Idea — IdeaHub' },
+  { pattern: /^\/ideas\/[^/]+$/, title: 'Idea Details — IdeaHub' },
+]
+
+function RouteEffects() {
   const { pathname } = useLocation()
 
   useEffect(() => {
     window.scrollTo(0, 0)
+    const match = ROUTE_TITLES.find((entry) => entry.pattern.test(pathname))
+    document.title = match ? match.title : 'Page Not Found — IdeaHub'
   }, [pathname])
 
   return null
@@ -27,7 +42,7 @@ function ScrollToTop() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <ScrollToTop />
+      <RouteEffects />
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<FeedPage />} />

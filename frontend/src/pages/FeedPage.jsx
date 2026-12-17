@@ -342,7 +342,7 @@ export default function FeedPage() {
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-muted" aria-live="polite">
+          <p className="min-w-0 break-words text-sm text-muted" aria-live="polite">
             {loading
               ? 'Loading ideas...'
               : error

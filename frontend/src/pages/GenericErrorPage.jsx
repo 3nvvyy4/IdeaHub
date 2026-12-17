@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { AlertTriangleIcon } from '../components/icons'
 
-export default function GenericErrorPage() {
+export default function GenericErrorPage({ onReset }) {
   return (
     <section className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-4 py-20 text-center sm:px-6">
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-danger/10 text-danger">
@@ -17,7 +17,7 @@ export default function GenericErrorPage() {
         <button type="button" onClick={() => window.location.reload()} className="btn-primary">
           Reload page
         </button>
-        <Link to="/" className="btn-secondary">
+        <Link to="/" onClick={() => onReset?.()} className="btn-secondary">
           Back to feed
         </Link>
       </div>

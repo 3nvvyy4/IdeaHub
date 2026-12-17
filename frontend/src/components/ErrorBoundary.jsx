@@ -13,7 +13,7 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
-      return <GenericErrorPage />
+      return <GenericErrorPage onReset={() => this.setState({ hasError: false })} />
     }
     return this.props.children
   }

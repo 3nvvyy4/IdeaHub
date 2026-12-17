@@ -431,6 +431,28 @@ export default function AdminDashboardPage() {
     }
   }
 
+  function handleTabKeyDown(event, index) {
+    let nextIndex = null
+    if (event.key === 'ArrowRight') {
+      nextIndex = (index + 1) % IDEA_STATUSES.length
+    } else if (event.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + IDEA_STATUSES.length) % IDEA_STATUSES.length
+    } else if (event.key === 'Home') {
+      nextIndex = 0
+    } else if (event.key === 'End') {
+      nextIndex = IDEA_STATUSES.length - 1
+    }
+
+    if (nextIndex === null) {
+      return
+    }
+
+    event.preventDefault()
+    const nextStatus = IDEA_STATUSES[nextIndex]
+    handleSelectStatus(nextStatus)
+    document.getElementById(`admin-tab-${nextStatus}`)?.focus()
+  }
+
   const activeIdeas = ideasByStatus[activeStatus]
   const activeLoading = loadingByStatus[activeStatus] && !Array.isArray(activeIdeas)
   const activeError = errorByStatus[activeStatus]
@@ -471,7 +493,7 @@ export default function AdminDashboardPage() {
         role="tablist"
         aria-label="Filter admin ideas by status"
       >
-        {IDEA_STATUSES.map((status) => {
+        {IDEA_STATUSES.map((status, index) => {
           const active = activeStatus === status
           const count = Array.isArray(ideasByStatus[status])
             ? ideasByStatus[status].length
@@ -485,7 +507,9 @@ export default function AdminDashboardPage() {
               role="tab"
               aria-selected={active}
               aria-controls="admin-queue-panel"
+              tabIndex={active ? 0 : -1}
               onClick={() => handleSelectStatus(status)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
                 active
                   ? 'border-accent bg-accent text-surface'

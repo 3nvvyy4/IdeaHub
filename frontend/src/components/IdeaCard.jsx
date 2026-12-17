@@ -32,7 +32,7 @@ export default function IdeaCard({ idea, onUpdate }) {
         </Link>
       </h2>
 
-      <p className="mt-2 line-clamp-3 flex-1 text-sm leading-relaxed text-muted">
+      <p className="mt-2 line-clamp-3 flex-1 break-words text-sm leading-relaxed text-muted">
         {idea.description}
       </p>
 

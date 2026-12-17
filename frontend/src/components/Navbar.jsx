@@ -25,11 +25,30 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const userMenuRef = useRef(null)
+  const mobileMenuButtonRef = useRef(null)
 
   useEffect(() => {
     setMobileOpen(false)
     setUserMenuOpen(false)
   }, [location.pathname, location.search])
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      return undefined
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        setMobileOpen(false)
+        mobileMenuButtonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [mobileOpen])
 
   useEffect(() => {
     if (!userMenuOpen) {
@@ -162,6 +181,7 @@ export default function Navbar() {
         </nav>
 
         <button
+          ref={mobileMenuButtonRef}
           type="button"
           onClick={() => setMobileOpen((open) => !open)}
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface text-ink transition-colors hover:bg-page lg:hidden"

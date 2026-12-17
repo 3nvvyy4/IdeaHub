@@ -48,16 +48,26 @@
 - Handles 401, 403, 404, 409, 422, and 429 responses with clear messages and queue synchronization.
 - Removed unused `PlaceholderPage.jsx`.
 
+### F6 — Polish, accessibility, and documentation
+- Responsive/mobile pass (`360px` up to desktop): added `min-w-0` and `break-words` guards across cards, detail layouts, profile grid, feed search summary, and comments to prevent horizontal overflow on narrow viewports.
+- Accessibility pass:
+  - Added `Escape` key handling with focus restoration to the mobile navigation menu in `Navbar.jsx`.
+  - Added WAI-ARIA `ArrowLeft`/`ArrowRight`/`Home`/`End` keyboard navigation to the `AdminDashboardPage` status tabs.
+  - Added route-level `document.title` synchronization in `App.jsx` plus dynamic idea title updates on `IdeaDetailsPage.jsx`.
+  - Added `ErrorBoundary` reset support on `GenericErrorPage` so clicking "Back to feed" recovers cleanly.
+- Verified loading, empty, and error states across Feed, Idea Details, My Ideas, Profile, and Admin Dashboard.
+- Added `frontend/README.md` with setup instructions for running alongside the backend, environment variables, scripts, routes, and seeded test accounts.
+
 ## Next
 
-- **F6 — Polish**: full responsive/accessibility pass, frontend README, final QA.
+All planned frontend build steps (F1–F6) are complete.
 
 ## Missing backend endpoints
 
-None. All endpoints used by F1 through F5 exist in the backend and were verified against `src/routes`, `src/schemas`, and `src/services`.
+None. All endpoints used by F1 through F6 exist in the backend and were verified against `src/routes`, `src/schemas`, and `src/services`.
 
 ## Verification
 
 - F3 and F4 recorded as verified per user confirmation.
-- `npm run build` passes after F5 changes.
+- `npm run build` passes after F6 changes.
 - F1 and F2 previously verified manually against the running backend through the Vite proxy.

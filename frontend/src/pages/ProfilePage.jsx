@@ -257,7 +257,7 @@ export default function ProfilePage() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form onSubmit={handleSubmit} noValidate className="card p-6 sm:p-8">
+        <form onSubmit={handleSubmit} noValidate className="card min-w-0 p-6 sm:p-8">
           {formError && (
             <div
               role="alert"
@@ -436,7 +436,7 @@ export default function ProfilePage() {
           </div>
         </form>
 
-        <aside aria-label="Profile preview" className="flex flex-col gap-4">
+        <aside aria-label="Profile preview" className="flex min-w-0 flex-col gap-4">
           <div className="card p-5 text-center">
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">Preview</p>
             <div className="mt-4 flex justify-center">

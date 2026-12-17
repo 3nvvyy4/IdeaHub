@@ -190,7 +190,7 @@ export default function CommentItem({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <p className="text-sm font-medium text-ink">{authorName}</p>
+            <p className="min-w-0 break-words text-sm font-medium text-ink">{authorName}</p>
             {isOwner && (
               <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-medium text-accent">
                 You
@@ -201,7 +201,7 @@ export default function CommentItem({
                 Hidden
               </span>
             )}
-            <p className="text-xs text-muted">@{comment.author.username}</p>
+            <p className="min-w-0 break-words text-xs text-muted">@{comment.author.username}</p>
             <time dateTime={comment.createdAt} className="text-xs text-muted">
               &middot; {formatDate(comment.createdAt)}
             </time>

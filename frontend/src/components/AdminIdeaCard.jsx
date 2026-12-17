@@ -39,15 +39,17 @@ export default function AdminIdeaCard({
           </h2>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 max-w-full items-center gap-2">
               <Avatar
                 name={idea.author?.fullName}
                 username={idea.author?.username}
                 avatarUrl={idea.author?.avatarUrl}
                 size="sm"
               />
-              <span className="font-medium text-ink">{authorName}</span>
-              {idea.author?.username && <span>@{idea.author.username}</span>}
+              <span className="truncate font-medium text-ink">{authorName}</span>
+              {idea.author?.username && (
+                <span className="truncate">@{idea.author.username}</span>
+              )}
             </div>
             <span>Submitted {formatDate(idea.createdAt)}</span>
             {idea.publishedAt && <span>Published {formatDate(idea.publishedAt)}</span>}
