@@ -532,6 +532,146 @@ Response: `200`
 Other responses: `400 INVALID_ID`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`,
 `404 IDEA_NOT_FOUND`.
 
+### Votes
+
+The vote endpoints require authentication. Unauthenticated requests return
+`401 UNAUTHENTICATED`. One vote per user per idea is enforced by the unique
+`(user_id, idea_id)` database constraint; self-voting is allowed (BR05, BR06,
+BR07).
+
+Voting and unvoting require the idea to be `approved` (BR15):
+
+- For an `approved` idea, any authenticated user can vote or withdraw their own
+  vote.
+- For a `pending`, `rejected`, or `archived` idea, the idea's author and admins
+  receive `409 IDEA_NOT_APPROVED`; all other users receive
+  `404 IDEA_NOT_FOUND` because the idea is non-public.
+
+Vote responses return the updated idea representation as `200 { "data": idea }`,
+including database-computed `voteCount` and the caller's `hasVoted`.
+
+#### `PUT /api/ideas/:id/vote`
+
+Casts the authenticated user's upvote. This is idempotent: repeating or
+concurrently sending the request succeeds and leaves exactly one vote row.
+
+- `200` — `{ "data": idea }` with `hasVoted: true` and updated `voteCount`.
+- `400 INVALID_ID`.
+- `401 UNAUTHENTICATED`.
+- `404 IDEA_NOT_FOUND` — idea does not exist or is hidden from the requester.
+- `409 IDEA_NOT_APPROVED` — idea is not approved.
+
+#### `DELETE /api/ideas/:id/vote`
+
+Withdraws the authenticated user's vote. This is idempotent: withdrawing when
+no vote exists succeeds with `hasVoted: false`.
+
+- `200` — `{ "data": idea }` with `hasVoted: false` and updated `voteCount`.
+- `400 INVALID_ID`.
+- `401 UNAUTHENTICATED`.
+- `404 IDEA_NOT_FOUND` — idea does not exist or is hidden from the requester.
+- `409 IDEA_NOT_APPROVED` — idea is not approved.
+
+### Comments
+
+Comments are flat (no replies). Comment responses use this shape:
+
+```json
+{
+  "id": 1,
+  "ideaId": 1,
+  "content": "Great idea!",
+  "isHidden": false,
+  "author": {
+    "id": 3,
+    "username": "sara",
+    "fullName": "Sara",
+    "avatarUrl": null
+  },
+  "createdAt": "2026-12-17T12:00:00.000Z",
+  "updatedAt": "2026-12-17T12:00:00.000Z"
+}
+```
+
+`author` contains only safe public profile fields. Comments are listed oldest
+first (`createdAt` ascending, then `id` ascending). Hidden comments are always
+excluded from `GET /api/ideas/:id/comments` and from `commentCount` on idea
+responses.
+
+#### `GET /api/ideas/:id/comments`
+
+Public endpoint; authentication is optional. Returns the visible comments for an
+idea. Approved ideas are public; for non-approved ideas only the idea's author
+and admins can view the list (others receive `404 IDEA_NOT_FOUND`).
+
+- `200` — `{ "data": [comment, ...] }` (hidden comments omitted).
+- `400 INVALID_ID`.
+- `404 IDEA_NOT_FOUND` — idea does not exist, or is non-public and hidden from
+  the requester.
+
+#### `POST /api/ideas/:id/comments`
+
+Requires authentication. Adds a comment to an `approved` idea (BR05, BR15).
+Request body:
+
+```json
+{
+  "content": "This would make a great workshop."
+}
+```
+
+- `content` is required, trimmed, 1–2000 characters, and must not be blank.
+  Unknown fields (including `isHidden`) are stripped.
+- Non-approved ideas return `404 IDEA_NOT_FOUND` to other members and
+  `409 IDEA_NOT_APPROVED` to the idea's author or an admin.
+- `201` — `{ "data": comment }`.
+- `400 INVALID_ID`.
+- `401 UNAUTHENTICATED`.
+- `404 IDEA_NOT_FOUND`.
+- `409 IDEA_NOT_APPROVED` — idea is not approved.
+- `422 VALIDATION_ERROR` — missing, blank, or too-long content, with `details`.
+
+#### `PATCH /api/comments/:id`
+
+Requires authentication. Edits the comment's content. Only the comment author
+can edit; admins cannot edit another user's content (BR08). Request body:
+
+```json
+{
+  "content": "Updated comment text."
+}
+```
+
+- `content` has the same rules as comment creation. Unknown fields including
+  `isHidden` are stripped; a patch with no recognized content fails validation.
+- Editing a hidden comment is allowed for its author and keeps it hidden.
+- `200` — `{ "data": comment }`.
+- `400 INVALID_ID`.
+- `401 UNAUTHENTICATED`.
+- `403 FORBIDDEN` — authenticated user is not the comment's author.
+- `404 COMMENT_NOT_FOUND` — comment does not exist or is not visible to the
+  requester (for example, a hidden comment requested by another member).
+- `422 VALIDATION_ERROR`.
+
+#### `DELETE /api/comments/:id`
+
+Requires authentication. Deletes a comment. The comment's author or any admin
+can delete it (BR08). This is a hard delete.
+
+Response: `200`
+
+```json
+{
+  "data": {
+    "message": "Comment deleted"
+  }
+}
+```
+
+Other responses: `400 INVALID_ID`, `401 UNAUTHENTICATED`, `403 FORBIDDEN` (the
+caller is neither the author nor an admin), `404 COMMENT_NOT_FOUND` (missing or
+not visible to the requester).
+
 ### Admin ideas
 
 All admin routes require authentication and the `admin` role. Unauthenticated
@@ -616,6 +756,33 @@ Restores an `archived` idea to the public feed.
 - `200` — `{ "data": updatedIdea }`.
 - `409 INVALID_STATUS_TRANSITION` — idea is not archived.
 
+### Admin comment moderation
+
+All admin routes require authentication and the `admin` role; unauthenticated
+requests return `401 UNAUTHENTICATED` and members receive `403 FORBIDDEN`
+(`"Admin access required"`).
+
+#### `PATCH /api/admin/comments/:id`
+
+Hides or unhides a comment (BR08). Request body:
+
+```json
+{
+  "isHidden": true
+}
+```
+
+- `isHidden` is a required boolean. Unknown fields are stripped.
+- Hidden comments are excluded from `GET /api/ideas/:id/comments` (for every
+  caller) and from `commentCount`; unhide with `{ "isHidden": false }`.
+- Repeating the same state is idempotent.
+- `200` — `{ "data": comment }` including the updated `isHidden` value.
+- `400 INVALID_ID` — `:id` is not a positive integer.
+- `401 UNAUTHENTICATED`.
+- `403 FORBIDDEN` — caller is not an admin.
+- `404 COMMENT_NOT_FOUND` — comment does not exist.
+- `422 VALIDATION_ERROR` — missing or non-boolean `isHidden`, with `details`.
+
 ### Idea status transition summary
 
 | From | Action | To |
@@ -639,14 +806,15 @@ blocked with `409 IDEA_NOT_EDITABLE`; restore it first.
 | `400` | `INVALID_ID` | A route ID parameter is not a positive integer. |
 | `401` | `UNAUTHENTICATED` | Authentication is required. |
 | `401` | `INVALID_CREDENTIALS` | Login identifier or password is incorrect. |
-| `403` | `FORBIDDEN` | Origin is not allowed or admin access is required. |
+| `403` | `FORBIDDEN` | Origin is not allowed, admin access is required, or the caller does not own the content. |
 | `404` | `NOT_FOUND` | Route or resource not found. |
 | `404` | `IDEA_NOT_FOUND` | Idea does not exist or is hidden from the requester. |
+| `404` | `COMMENT_NOT_FOUND` | Comment does not exist or is not visible to the requester. |
 | `409` | `EMAIL_IN_USE` | Email is already registered. |
 | `409` | `USERNAME_TAKEN` | Username is already taken. |
 | `409` | `CONFLICT` | Other unique constraint conflict. |
 | `409` | `IDEA_NOT_EDITABLE` | Archived ideas cannot be edited. |
-| `409` | `IDEA_NOT_APPROVED` | Only approved ideas can be pinned. |
+| `409` | `IDEA_NOT_APPROVED` | The idea must be approved to be pinned, voted on, commented on, or have a vote withdrawn. |
 | `409` | `INVALID_STATUS_TRANSITION` | The admin action is not allowed from the idea's current status. |
 | `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds the JSON size limit. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Body is not `application/json` or encoding is unsupported. |
@@ -704,6 +872,6 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
 
 ## API documentation status
 
-Phase 5 documents the health, auth, profile, public feed/details, member idea,
-and admin idea endpoints above. Documentation for votes and comments will be
-added in the next phase.
+Phase 6 documents all endpoint groups above: health, auth, profile, public
+feed/details, member ideas, votes, comments, admin ideas, and admin comment
+moderation.

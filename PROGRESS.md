@@ -156,7 +156,52 @@ Track phase-by-phase progress against `PROMPT.md`.
   description search plus category filters, pagination metadata, archived-idea
   visibility, and hidden-comment exclusion from `commentCount`.
 
+## Phase 6 — Votes and comments (complete)
+
+- Added `PUT /api/ideas/:id/vote` and `DELETE /api/ideas/:id/vote`:
+  - Require authentication; idea must be visible to the caller and `approved`
+    (BR05, BR15). Hidden non-approved ideas return `404 IDEA_NOT_FOUND`;
+    author/admin receive `409 IDEA_NOT_APPROVED`.
+  - `PUT` uses `createMany(..., skipDuplicates: true)` inside a transaction, so
+    repeated and concurrent votes rely on the unique `(user_id, idea_id)`
+    constraint and leave exactly one row.
+  - `DELETE` removes only the caller's vote idempotently; self-voting is
+    allowed. Both return the updated idea with database-computed `voteCount`
+    and `hasVoted`.
+- Added flat comments:
+  - `GET /api/ideas/:id/comments` (public with optional auth, oldest-first,
+    hidden comments always excluded, idea visibility enforced).
+  - `POST /api/ideas/:id/comments` (authenticated, trimmed 1–2000 characters,
+    unknown fields stripped, approved ideas only per BR15).
+  - `PATCH /api/comments/:id` (authenticated comment author only; content
+    validation; hidden/non-public comment visibility safeguards).
+  - `DELETE /api/comments/:id` (comment author or admin; hard delete).
+  - Comment responses expose safe author fields and `isHidden`; hidden comments
+    are excluded from public lists and `commentCount` database counts.
+- Added `PATCH /api/admin/comments/:id` with `{ isHidden: boolean }` protected by
+  `requireAuth` + `requireAdmin` for hide/unhide moderation (BR08).
+- Added Zod comment schemas and new `404 COMMENT_NOT_FOUND` error; reused
+  `409 IDEA_NOT_APPROVED` for BR15 vote/comment blocks.
+- Verified with 6 integration groups:
+  - Vote auth/visibility/non-approved blocking across pending, rejected, and
+    archived ideas.
+  - Idempotent duplicate votes, 5 concurrent duplicate votes leaving one DB
+    row, self-voting, unvote/decrement, and feed/detail `hasVoted`/counts.
+  - BR15 blocked votes/comments on archived, pending, and rejected ideas with
+    appropriate 404/409 visibility behavior.
+  - Comment listing, validation, creation, author editing, author/admin
+    deletion, ownership `403`s, and count updates.
+  - Admin hide/unhide authorization and validation, hidden comments excluded
+    from public lists and `commentCount`, then restored on unhide.
+  - Admin moderation of comments on non-public ideas.
+- Also verified with a live PowerShell end-to-end script covering: pending idea
+  hidden from visitor feed/search/details, approved ideas visible, pinned ideas
+  first, popular/recent sorting, case-insensitive search, category filter,
+  duplicate vote idempotence, unvote, unauthenticated vote `401`, archived idea
+  rejecting votes/comments, and hidden comment disappearing from/reappearing in
+  the public list.
+
 ### Next phase
 
-Phase 6 — Votes and comments: idempotent votes, flat comments, ownership rules,
-and admin comment moderation.
+Phase 7 — Automated tests (Vitest/Jest + supertest against the test database),
+README verification cleanup, and final delivery.
