@@ -125,7 +125,38 @@ Track phase-by-phase progress against `PROMPT.md`.
   - Archive/restore transitions, invalid approvals/rejections/restores/archives,
     queue filters, and invalid/missing IDs.
 
+## Phase 5 — Public feed and idea details (complete)
+
+- Added `optionalAuth` middleware for public endpoints: a valid session attaches
+  the safe user for viewer-specific `hasVoted`; visitors and stale sessions
+  continue as unauthenticated.
+- Added `GET /api/ideas` public feed:
+  - Only `approved` ideas (BR04); featured ideas always ordered first (BR11).
+  - `sort=popular` (default) orders by database vote count (`_count` relation
+    ordering), then `publishedAt` and `id`; `sort=recent` orders by `publishedAt`
+    and `id`. Sorting is applied inside the featured group and the regular group.
+  - Case-insensitive search on title and description via Prisma `contains` with
+    `mode: 'insensitive'`.
+  - Category filter plus combined search/category filtering.
+  - Pagination with `page` (default 1) and `limit` (default 10, max 100); count
+    and page rows are fetched in one Prisma transaction, returning
+    `meta: { page, limit, total, totalPages }`.
+  - Zod query validation returns `422 VALIDATION_ERROR` with field `details`.
+- Added `GET /api/ideas/:id` public details with database-computed
+  `voteCount`, hidden-comment-excluded `commentCount`, and viewer `hasVoted`.
+  Non-approved ideas return `404 IDEA_NOT_FOUND` except to their author and
+  admins.
+- Hardened `buildIdeaSelect` so unauthenticated viewers cannot match any vote
+  row (`hasVoted: false`).
+- Kept idea create, My Ideas, edit/resubmit, and withdraw authenticated with
+  route-level `requireAuth`.
+- Verified with 8 integration groups: feed visibility/metadata/viewer
+  `hasVoted`, detail visibility for visitors/members/authors/admins, query
+  validation, featured/popular/recent ordering, case-insensitive title and
+  description search plus category filters, pagination metadata, archived-idea
+  visibility, and hidden-comment exclusion from `commentCount`.
+
 ### Next phase
 
-Phase 5 — Public feed and idea details: search, category filter, sorting,
-pagination, visibility, and counts.
+Phase 6 — Votes and comments: idempotent votes, flat comments, ownership rules,
+and admin comment moderation.

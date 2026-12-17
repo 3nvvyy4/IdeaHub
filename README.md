@@ -382,12 +382,70 @@ Idea responses from member and admin endpoints use this shape:
 - `voteCount` and `commentCount` are computed by database aggregation.
   `commentCount` excludes hidden comments.
 - `hasVoted` is `true` when the authenticated user has voted on the idea.
+  Visitors receive `false`.
 - `reviewedBy` is the admin user ID that last approved, rejected, archived, or
   restored the idea. Editing an idea clears review metadata.
 
-### Ideas
+### Public feed and idea details
 
-All idea endpoints require authentication. Unauthenticated requests return
+These endpoints are public. Authentication is optional: when a valid session
+cookie is present, `hasVoted` reflects the logged-in user. Visitors and requests
+without a valid session receive `hasVoted: false`. Vote and comment counts are
+computed by database aggregation, and `commentCount` excludes hidden comments.
+
+#### `GET /api/ideas`
+
+Returns approved ideas only, with featured ideas first (BR04, BR11).
+
+Query parameters (unknown parameters are ignored; invalid values return
+`422 VALIDATION_ERROR` with `details`):
+
+| Parameter | Default | Rules |
+| --- | --- | --- |
+| `search` | none | Trimmed, maximum 100 characters. Case-insensitive match on title or description. |
+| `category` | none | One of `Project`, `Event`, `Improvement`, `Other`. |
+| `sort` | `popular` | `popular` orders by vote count descending; `recent` orders by `publishedAt` descending. Featured ideas always come first, then the selected sort. Remaining ties are ordered by `publishedAt` descending and `id` descending. |
+| `page` | `1` | Positive integer. |
+| `limit` | `10` | Integer from 1 to 100. |
+
+Response: `200`
+
+```json
+{
+  "data": [idea, ...],
+  "meta": {
+    "page": 1,
+    "limit": 10,
+    "total": 3,
+    "totalPages": 1
+  }
+}
+```
+
+- `total` is the number of approved ideas matching the search and category
+  filters before pagination.
+- `data` is empty when `page` is beyond the last page.
+- Pending, rejected, and archived ideas never appear in the feed.
+
+Other responses: `422 VALIDATION_ERROR`.
+
+#### `GET /api/ideas/:id`
+
+Returns idea details. Approved ideas are public. Non-approved ideas (`pending`,
+`rejected`, and `archived`) return `404 IDEA_NOT_FOUND` to visitors and other
+members; only the idea's author and admins can view them.
+
+Responses:
+
+- `200` — `{ "data": idea }`, including database-computed `voteCount`,
+  `commentCount`, and `hasVoted` for the current user (if any).
+- `400 INVALID_ID` — `:id` is not a positive integer.
+- `404 IDEA_NOT_FOUND` — idea does not exist, or is non-public and hidden from
+  the requester.
+
+### Member ideas
+
+These endpoints require authentication. Unauthenticated requests return
 `401 UNAUTHENTICATED`.
 
 #### `POST /api/ideas`
@@ -646,6 +704,6 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
 
 ## API documentation status
 
-Phase 4 documents the health, auth, profile, member idea, and admin idea
-endpoints above. Documentation for the public feed, votes, and comments will be
-added in later phases.
+Phase 5 documents the health, auth, profile, public feed/details, member idea,
+and admin idea endpoints above. Documentation for votes and comments will be
+added in the next phase.

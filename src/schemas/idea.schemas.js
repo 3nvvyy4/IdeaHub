@@ -47,3 +47,24 @@ export const rejectIdeaSchema = z.object({
 export const adminIdeaListQuerySchema = z.object({
   status: ideaStatusSchema.default('pending'),
 })
+
+export const publicFeedQuerySchema = z.object({
+  search: z.string().trim().max(100, 'Search must be at most 100 characters').optional(),
+  category: categorySchema.optional(),
+  sort: z
+    .enum(['popular', 'recent'], {
+      error: 'Sort must be popular or recent',
+    })
+    .default('popular'),
+  page: z.coerce
+    .number({ error: 'Page must be a number' })
+    .int('Page must be an integer')
+    .min(1, 'Page must be at least 1')
+    .default(1),
+  limit: z.coerce
+    .number({ error: 'Limit must be a number' })
+    .int('Limit must be an integer')
+    .min(1, 'Limit must be at least 1')
+    .max(100, 'Limit must be at most 100')
+    .default(10),
+})

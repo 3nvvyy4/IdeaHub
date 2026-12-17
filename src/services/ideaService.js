@@ -9,6 +9,8 @@ const AUTHOR_SELECT = Object.freeze({
 })
 
 export function buildIdeaSelect(currentUserId) {
+  const viewerId = Number.isInteger(currentUserId) ? currentUserId : 0
+
   return {
     id: true,
     title: true,
@@ -24,7 +26,7 @@ export function buildIdeaSelect(currentUserId) {
     reviewedAt: true,
     author: { select: AUTHOR_SELECT },
     votes: {
-      where: { userId: currentUserId },
+      where: { userId: viewerId },
       select: { id: true },
       take: 1,
     },
@@ -90,6 +92,76 @@ export async function listMyIdeas(userId) {
   })
 
   return ideas.map(serializeIdea)
+}
+
+function canViewNonPublicIdea(requester, idea) {
+  return Boolean(
+    requester && (requester.role === 'admin' || requester.id === idea.author.id),
+  )
+}
+
+export async function listPublicIdeas(viewerId, query) {
+  const { search, category, sort, page, limit } = query
+  const where = { status: 'approved' }
+
+  if (category !== undefined) {
+    where.category = category
+  }
+
+  if (search) {
+    where.OR = [
+      { title: { contains: search, mode: 'insensitive' } },
+      { description: { contains: search, mode: 'insensitive' } },
+    ]
+  }
+
+  const orderBy =
+    sort === 'recent'
+      ? [{ isFeatured: 'desc' }, { publishedAt: 'desc' }, { id: 'desc' }]
+      : [
+          { isFeatured: 'desc' },
+          { votes: { _count: 'desc' } },
+          { publishedAt: 'desc' },
+          { id: 'desc' },
+        ]
+
+  const [total, ideas] = await prisma.$transaction([
+    prisma.idea.count({ where }),
+    prisma.idea.findMany({
+      where,
+      orderBy,
+      skip: (page - 1) * limit,
+      take: limit,
+      select: buildIdeaSelect(viewerId),
+    }),
+  ])
+
+  return {
+    ideas: ideas.map(serializeIdea),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  }
+}
+
+export async function getIdeaDetails(requester, ideaId) {
+  const idea = await prisma.idea.findUnique({
+    where: { id: ideaId },
+    select: buildIdeaSelect(requester?.id),
+  })
+
+  if (!idea) {
+    throw ideaNotFoundError()
+  }
+
+  if (idea.status !== 'approved' && !canViewNonPublicIdea(requester, idea)) {
+    throw ideaNotFoundError()
+  }
+
+  return serializeIdea(idea)
 }
 
 export async function updateIdea(user, ideaId, input) {
