@@ -60,6 +60,33 @@ Track phase-by-phase progress against `PROMPT.md`.
   - Startup failure with missing/short `SESSION_SECRET`.
   - `requireAdmin` smoke test: `401` unauthenticated, `403` member, `200` admin.
 
+## Phase 3 — Ideas (complete)
+
+- Added `POST /api/ideas`, `GET /api/me/ideas`, `PATCH /api/ideas/:id`, and
+  `DELETE /api/ideas/:id`, all requiring authentication.
+- Added Zod schemas for title (1–150), description (1–5000), and category
+  (`Project`, `Event`, `Improvement`, `Other`), plus positive-integer ID
+  parsing and consistent `400 INVALID_ID` errors.
+- Idea responses include author summary, `voteCount`/`commentCount` via Prisma
+  `_count` database aggregation (hidden comments excluded), `hasVoted` for the
+  current user, review metadata, and rejection reason.
+- New ideas always start `pending`, `isFeatured: false`, with no publication or
+  review metadata regardless of request fields (BR03).
+- Edit/resubmit rules in `ideaService` transactions:
+  - `pending` stays `pending`.
+  - `rejected` moves to `pending` and clears `rejectionReason` (BR13).
+  - `approved` moves to `pending`, clears `isFeatured`, `publishedAt`, and
+    review metadata, while preserving votes and comments (BR14).
+  - `archived` is rejected with `409 IDEA_NOT_EDITABLE`.
+- Withdraw performs a hard delete that cascades to votes and comments.
+- Ownership and visibility: only the author can edit or withdraw; non-author
+  members get `403` for approved ideas and `404` for non-public ideas; admins
+  can see non-public ideas but get `403` on another author's member actions.
+- Verified with 7 integration groups: creation/auth/validation, My Ideas and
+  visibility, pending edits, approved-idea edit reset with retained votes and
+  comments, rejected-idea resubmission, archived edit rejection, withdrawal
+  hard delete, and cascade deletion of votes/comments.
+
 ### Next phase
 
-Phase 3 — Ideas: create, my ideas, edit/resubmit, and withdraw.
+Phase 4 — Admin: review queue, approve, reject, pin/unpin, archive/restore.

@@ -347,18 +347,147 @@ Responses:
 - `422 VALIDATION_ERROR` — empty patch, invalid field, or only unknown fields;
   includes `details`.
 
+### Idea representation
+
+Idea responses from member and admin endpoints use this shape:
+
+```json
+{
+  "id": 2,
+  "title": "Linux Workshop",
+  "description": "A hands-on workshop covering Linux basics.",
+  "category": "Event",
+  "status": "pending",
+  "isFeatured": false,
+  "rejectionReason": null,
+  "author": {
+    "id": 3,
+    "username": "sara",
+    "fullName": "Sara",
+    "avatarUrl": null
+  },
+  "voteCount": 0,
+  "commentCount": 0,
+  "hasVoted": false,
+  "createdAt": "2026-12-17T12:00:00.000Z",
+  "updatedAt": "2026-12-17T12:00:00.000Z",
+  "publishedAt": null,
+  "reviewedBy": null,
+  "reviewedAt": null
+}
+```
+
+- `status` is one of `pending`, `approved`, `rejected`, or `archived`.
+- `author` contains only safe public profile fields.
+- `voteCount` and `commentCount` are computed by database aggregation.
+  `commentCount` excludes hidden comments.
+- `hasVoted` is `true` when the authenticated user has voted on the idea.
+- `reviewedBy` is the admin user ID that last reviewed or archived the idea.
+
+### Ideas
+
+All idea endpoints require authentication. Unauthenticated requests return
+`401 UNAUTHENTICATED`.
+
+#### `POST /api/ideas`
+
+Create a new idea. The author is the authenticated user.
+
+Request body:
+
+```json
+{
+  "title": "Community Coding Night",
+  "description": "A weekly evening for members to build projects together.",
+  "category": "Project"
+}
+```
+
+- `title`: trimmed, 1–150 characters.
+- `description`: trimmed, 1–5000 characters.
+- `category`: one of `Project`, `Event`, `Improvement`, `Other`.
+- Unknown fields are stripped. New ideas always start with `status: "pending"`,
+  `isFeatured: false`, `rejectionReason: null`, `publishedAt: null`, and no review
+  metadata, regardless of request fields (BR03).
+
+Responses:
+
+- `201` — `{ "data": idea }`.
+- `401 UNAUTHENTICATED`.
+- `422 VALIDATION_ERROR` — invalid or missing fields, with `details`.
+
+#### `GET /api/me/ideas`
+
+Returns all ideas owned by the authenticated user across every status,
+newest first. Rejected ideas include `rejectionReason`, so the author can read
+why a submission was rejected.
+
+- `200` — `{ "data": [idea, ...] }`.
+- `401 UNAUTHENTICATED`.
+
+#### `PATCH /api/ideas/:id`
+
+Edit an idea owned by the authenticated user. At least one of `title`,
+`description`, or `category` is required. Unknown fields are stripped.
+
+Status transitions:
+
+- `pending` → remains `pending`.
+- `rejected` → `pending` (resubmission; clears `rejectionReason`).
+- `approved` → `pending` (BR14; resets `isFeatured` to `false`, clears
+  `publishedAt` and review metadata, and **keeps existing votes and comments**).
+- `archived` → rejected with `409 IDEA_NOT_EDITABLE`.
+
+Only the author can edit an idea. Non-author members receive `403 FORBIDDEN` for
+an approved idea and `404 IDEA_NOT_FOUND` for a non-public idea. Admins can see
+non-public ideas but still receive `403 FORBIDDEN` when trying to edit another
+author's idea through this endpoint.
+
+Responses:
+
+- `200` — `{ "data": updatedIdea }`.
+- `400 INVALID_ID` — `:id` is not a positive integer.
+- `401 UNAUTHENTICATED`.
+- `403 FORBIDDEN` — not the author.
+- `404 IDEA_NOT_FOUND` — idea does not exist or is non-public and hidden from
+  the requester.
+- `409 IDEA_NOT_EDITABLE` — idea is archived.
+- `422 VALIDATION_ERROR` — empty patch or invalid field.
+
+#### `DELETE /api/ideas/:id`
+
+Withdraw an idea owned by the authenticated user. This is a hard delete of the
+idea and cascades to its votes and comments. The author can withdraw an idea in
+any status. The same visibility and ownership rules as edit apply.
+
+Response: `200`
+
+```json
+{
+  "data": {
+    "message": "Idea withdrawn"
+  }
+}
+```
+
+Other responses: `400 INVALID_ID`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`,
+`404 IDEA_NOT_FOUND`.
+
 ## Error codes
 
 | Status | Code | Meaning |
 | --- | --- | --- |
 | `400` | `INVALID_JSON` | Request body is not valid JSON. |
+| `400` | `INVALID_ID` | A route ID parameter is not a positive integer. |
 | `401` | `UNAUTHENTICATED` | Authentication is required. |
 | `401` | `INVALID_CREDENTIALS` | Login identifier or password is incorrect. |
 | `403` | `FORBIDDEN` | Origin is not allowed or admin access is required. |
 | `404` | `NOT_FOUND` | Route or resource not found. |
+| `404` | `IDEA_NOT_FOUND` | Idea does not exist or is hidden from the requester. |
 | `409` | `EMAIL_IN_USE` | Email is already registered. |
 | `409` | `USERNAME_TAKEN` | Username is already taken. |
 | `409` | `CONFLICT` | Other unique constraint conflict. |
+| `409` | `IDEA_NOT_EDITABLE` | Archived ideas cannot be edited. |
 | `413` | `PAYLOAD_TOO_LARGE` | Request body exceeds the JSON size limit. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Body is not `application/json` or encoding is unsupported. |
 | `422` | `VALIDATION_ERROR` | Request validation failed; see `details`. |
@@ -415,5 +544,6 @@ Replace `<ADMIN_PASSWORD>` with the value from `.env`.
 
 ## API documentation status
 
-Phase 2 documents the health, auth, and profile endpoints above. Documentation
-for ideas, votes, comments, and admin routes will be added in later phases.
+Phase 3 documents the health, auth, profile, and member idea endpoints above.
+Documentation for admin, public feed, votes, and comments will be added in
+later phases.

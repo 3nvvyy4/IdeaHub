@@ -7,6 +7,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js'
 import { requestGuard } from './middleware/requestGuard.js'
 import { authRouter } from './routes/auth.js'
 import { healthRouter } from './routes/health.js'
+import { ideasRouter, myIdeasRouter } from './routes/ideas.js'
 import { profileRouter } from './routes/profile.js'
 
 export const app = express()
@@ -33,6 +34,8 @@ app.use(sessionMiddleware)
 app.use('/api/health', healthRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/profile', profileRouter)
+app.use('/api/ideas', ideasRouter)
+app.use('/api/me/ideas', myIdeasRouter)
 
 app.use(notFoundHandler)
 app.use(errorHandler)
